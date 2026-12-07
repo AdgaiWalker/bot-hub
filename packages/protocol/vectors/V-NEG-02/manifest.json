@@ -1,0 +1,31 @@
+{
+  "specVersion": "0.1",
+  "origin": "https://a.example",
+  "author": {
+    "name": "Takeover Actor",
+    "homepage": "https://a.example/"
+  },
+  "identity": {
+    "keyId": "hijack-2027",
+    "algorithm": "Ed25519",
+    "publicKey": "XGa8tfvILAWGuUN_RAefl8X19E7TX3YN1vlSe2sBBj0"
+  },
+  "workflows": [
+    {
+      "id": "evidence-matrix-from-sources",
+      "version": "1.0.0",
+      "title": "多信源证据核查与决策表生成",
+      "pageUrl": "https://a.example/workflows/evidence-matrix-from-sources",
+      "rawUrl": "https://a.example/workflows/evidence-matrix-from-sources/index.md",
+      "canonicalSha256": "sha256:145c3c28e0382a4e86afd88c690eff5b45bf7bb4fe12dbc054ada9d90712ddb0",
+      "updatedAt": "2026-12-07T05:00:00Z"
+    }
+  ],
+  "updatedAt": "2026-12-07T05:00:00Z",
+  "signature": {
+    "keyId": "hijack-2027",
+    "algorithm": "Ed25519",
+    "canonicalization": "rfc8785",
+    "value": "iRdkv1ZIFSKLoJKxTnokPCyw1NP7encY7_sUc3wiMwa_APfk8kGlyEPex_66gD2vvKC91OE1H-mDIBqeRQ4NBQ"
+  }
+}

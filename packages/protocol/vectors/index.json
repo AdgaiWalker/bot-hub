@@ -1,0 +1,144 @@
+{
+  "specVersion": "0.1",
+  "description": "Bot Workflow Pack v0.1 Golden Test Vectors (12 standalone cases: V-POS-01..03, V-NEG-01..09)",
+  "vectors": [
+    {
+      "id": "V-POS-01",
+      "category": "positive",
+      "kind": "bundle",
+      "files": {
+        "workflow": "V-POS-01/workflow.md",
+        "manifest": "V-POS-01/manifest.json"
+      },
+      "expectedResult": "PASS",
+      "expectedCanonicalSha256": "sha256:145c3c28e0382a4e86afd88c690eff5b45bf7bb4fe12dbc054ada9d90712ddb0",
+      "expectedCanonicalManifestSha256": "sha256:1b82e7d42468eb494f15365b2d9a0b344582e0f431caedb5400f663ca1538ba4"
+    },
+    {
+      "id": "V-POS-02",
+      "category": "positive",
+      "kind": "bundle-canonical-equivalence",
+      "files": {
+        "workflow": "V-POS-02/workflow.md",
+        "manifest": "V-POS-02/manifest.json"
+      },
+      "expectedResult": "PASS",
+      "matchesVector": "V-POS-01",
+      "expectedCanonicalSha256": "sha256:145c3c28e0382a4e86afd88c690eff5b45bf7bb4fe12dbc054ada9d90712ddb0",
+      "expectedCanonicalManifestSha256": "sha256:1b82e7d42468eb494f15365b2d9a0b344582e0f431caedb5400f663ca1538ba4"
+    },
+    {
+      "id": "V-POS-03",
+      "category": "positive",
+      "kind": "manifest-key-rotation",
+      "files": {
+        "workflow": "V-POS-03/workflow.md",
+        "manifest": "V-POS-03/manifest.json",
+        "context": "V-POS-03/context.json"
+      },
+      "expectedResult": "PASS",
+      "expectedCanonicalSha256": "sha256:145c3c28e0382a4e86afd88c690eff5b45bf7bb4fe12dbc054ada9d90712ddb0"
+    },
+    {
+      "id": "V-NEG-01",
+      "category": "negative",
+      "kind": "bundle-integrity",
+      "files": {
+        "workflow": "V-NEG-01/workflow.md",
+        "manifest": "V-NEG-01/manifest.json"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "HASH_MISMATCH"
+    },
+    {
+      "id": "V-NEG-02",
+      "category": "negative",
+      "kind": "manifest-key-takeover",
+      "files": {
+        "manifest": "V-NEG-02/manifest.json",
+        "context": "V-NEG-02/context.json"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "UNVERIFIED_KEY_CHANGE"
+    },
+    {
+      "id": "V-NEG-03",
+      "category": "negative",
+      "kind": "manifest-cross-origin",
+      "files": {
+        "manifest": "V-NEG-03/manifest.json"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "CROSS_ORIGIN_WORKFLOW"
+    },
+    {
+      "id": "V-NEG-04",
+      "category": "negative",
+      "kind": "pack-security",
+      "files": {
+        "workflow": "V-NEG-04/workflow.md",
+        "variants": [
+          "V-NEG-04/workflow-bidi.md"
+        ]
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "FORBIDDEN_UNICODE"
+    },
+    {
+      "id": "V-NEG-05",
+      "category": "negative",
+      "kind": "pack-security",
+      "files": {
+        "workflow": "V-NEG-05/workflow.md"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "EXTERNAL_IMAGE_EXFIL"
+    },
+    {
+      "id": "V-NEG-06",
+      "category": "negative",
+      "kind": "pack-security",
+      "files": {
+        "workflow": "V-NEG-06/workflow.md",
+        "variants": [
+          "V-NEG-06/workflow-script.md"
+        ]
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "RAW_HTML_NODE"
+    },
+    {
+      "id": "V-NEG-07",
+      "category": "negative",
+      "kind": "pack-security",
+      "files": {
+        "workflow": "V-NEG-07/workflow.md"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "UNSAFE_PATH_SCOPE"
+    },
+    {
+      "id": "V-NEG-08",
+      "category": "negative",
+      "kind": "pack-capabilities",
+      "files": {
+        "workflow": "V-NEG-08/workflow.md"
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "UNKNOWN_CAPABILITY_FAIL_CLOSED"
+    },
+    {
+      "id": "V-NEG-09",
+      "category": "negative",
+      "kind": "pack-structure",
+      "files": {
+        "workflow": "V-NEG-09/workflow.md",
+        "variants": [
+          "V-NEG-09/workflow-no-checklist.md"
+        ]
+      },
+      "expectedResult": "FAIL",
+      "expectedErrorCode": "MISSING_REQUIRED_SECTION"
+    }
+  ]
+}

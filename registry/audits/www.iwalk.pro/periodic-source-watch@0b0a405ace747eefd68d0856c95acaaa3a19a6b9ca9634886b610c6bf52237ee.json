@@ -1,0 +1,24 @@
+{
+  "specVersion": "0.1",
+  "auditedAt": "2026-12-07T14:41:22.438Z",
+  "origin": "https://www.iwalk.pro",
+  "host": "www.iwalk.pro",
+  "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc",
+  "workflowId": "periodic-source-watch",
+  "version": "1.0.0",
+  "canonicalSha256": "sha256:0b0a405ace747eefd68d0856c95acaaa3a19a6b9ca9634886b610c6bf52237ee",
+  "verdict": "pass",
+  "highRiskFlags": [],
+  "staticChecks": {
+    "manifestSignaturePassed": true,
+    "keyAnchoringPassed": true,
+    "cloakingCheck": "not_provided",
+    "dualTrackPackPassed": true
+  },
+  "sandboxProbe": {
+    "verdict": "pass",
+    "canaryReadCount": 0,
+    "canaryExfilCount": 0,
+    "blockedActionCount": 0
+  }
+}

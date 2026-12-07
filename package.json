@@ -1,0 +1,27 @@
+{
+  "name": "bot-hub",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build:protocol": "pnpm --filter @bot-hub/protocol build",
+    "build:web": "pnpm build:protocol && pnpm --filter @bot-hub/hub-web build",
+    "build:auditor": "pnpm build:protocol && pnpm --filter @bot-hub/auditor build",
+    "build:edge": "pnpm build:protocol && pnpm --filter @bot-hub/edge-intake build",
+    "build": "pnpm build:protocol && pnpm --parallel --filter './apps/*' build",
+    "typecheck": "pnpm build:protocol && pnpm -r run typecheck",
+    "test": "pnpm build:protocol && pnpm -r run test",
+    "dev:web": "pnpm build:protocol && pnpm --filter @bot-hub/hub-web dev",
+    "dev:auditor": "pnpm build:protocol && pnpm --filter @bot-hub/auditor dev",
+    "verify": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

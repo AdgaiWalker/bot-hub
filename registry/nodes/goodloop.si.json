@@ -1,0 +1,31 @@
+{
+  "specVersion": "0.1",
+  "origin": "https://goodloop.si",
+  "author": {
+    "name": "DIYBOT 工作手册",
+    "homepage": "https://goodloop.si/"
+  },
+  "identity": {
+    "keyId": "goodloop-2026-main",
+    "algorithm": "Ed25519",
+    "publicKey": "7BRLEtpE3dEPp5BMho5B7pxag5vU12WsHuvywPY4tuI"
+  },
+  "workflows": [
+    {
+      "id": "compare-sources",
+      "version": "1.0.0",
+      "title": "多资料硬条件对照决策派单",
+      "pageUrl": "https://goodloop.si/start/first-task",
+      "rawUrl": "https://goodloop.si/workflows/compare-sources.md",
+      "canonicalSha256": "sha256:b0077e7b58ec568fa90e77931f4d0fea4d6c0730e5ac72e54233bcf7036343fa",
+      "updatedAt": "2026-12-07T06:00:00Z"
+    }
+  ],
+  "updatedAt": "2026-12-07T06:00:00Z",
+  "signature": {
+    "keyId": "goodloop-2026-main",
+    "algorithm": "Ed25519",
+    "canonicalization": "rfc8785",
+    "value": "3oHxd-jM0n4nM-rjmBYKGlltT5rGKhYHN3QNkAq95eswSiW8FRqLTKy73Ub0yMy2w0G_X997KRYbSg2zOc_MDQ"
+  }
+}

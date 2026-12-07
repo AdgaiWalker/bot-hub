@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.vercel/
+.wrangler/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.pkcs8
+*.pem
+*.tsbuildinfo
+apps/hub-web/src/generated/
+coverage/
+.DS_Store

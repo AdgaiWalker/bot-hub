@@ -1,0 +1,30 @@
+{
+  "name": "@bot-hub/hub-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "tsx scripts/generate-catalog.ts",
+    "dev": "pnpm generate && vite --host 127.0.0.1 --port 5174",
+    "build": "pnpm generate && tsc -b && vite build && tsx scripts/prerender.ts && pagefind --site dist --output-path dist/pagefind",
+    "preview": "vite preview --host 127.0.0.1 --port 4174",
+    "typecheck": "pnpm generate && tsc -b --noEmit",
+    "test": "pnpm generate && vitest run"
+  },
+  "dependencies": {
+    "@bot-hub/protocol": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.32",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.5.2",
+    "pagefind": "^1.3.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,6 @@
+name = "bot-hub-edge-intake"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+AUDITOR_WEBHOOK_URL = "https://auditor.example.invalid/webhook/intake"

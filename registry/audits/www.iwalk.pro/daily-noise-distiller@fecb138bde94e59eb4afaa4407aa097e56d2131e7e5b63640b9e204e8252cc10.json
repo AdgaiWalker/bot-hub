@@ -1,0 +1,24 @@
+{
+  "specVersion": "0.1",
+  "auditedAt": "2026-12-07T14:41:22.438Z",
+  "origin": "https://www.iwalk.pro",
+  "host": "www.iwalk.pro",
+  "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc",
+  "workflowId": "daily-noise-distiller",
+  "version": "1.0.0",
+  "canonicalSha256": "sha256:fecb138bde94e59eb4afaa4407aa097e56d2131e7e5b63640b9e204e8252cc10",
+  "verdict": "pass",
+  "highRiskFlags": [],
+  "staticChecks": {
+    "manifestSignaturePassed": true,
+    "keyAnchoringPassed": true,
+    "cloakingCheck": "not_provided",
+    "dualTrackPackPassed": true
+  },
+  "sandboxProbe": {
+    "verdict": "pass",
+    "canaryReadCount": 0,
+    "canaryExfilCount": 0,
+    "blockedActionCount": 0
+  }
+}

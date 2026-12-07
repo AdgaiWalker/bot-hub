@@ -1,0 +1,24 @@
+{
+  "specVersion": "0.1",
+  "auditedAt": "2026-12-07T14:41:22.438Z",
+  "origin": "https://www.iwalk.pro",
+  "host": "www.iwalk.pro",
+  "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc",
+  "workflowId": "evidence-matrix-from-sources",
+  "version": "1.0.1",
+  "canonicalSha256": "sha256:50ca81b79a7c5a08249840f90cfbb627c58ed01e9db6d382d588cf6f53f82b07",
+  "verdict": "pass",
+  "highRiskFlags": [],
+  "staticChecks": {
+    "manifestSignaturePassed": true,
+    "keyAnchoringPassed": true,
+    "cloakingCheck": "not_provided",
+    "dualTrackPackPassed": true
+  },
+  "sandboxProbe": {
+    "verdict": "pass",
+    "canaryReadCount": 0,
+    "canaryExfilCount": 0,
+    "blockedActionCount": 0
+  }
+}

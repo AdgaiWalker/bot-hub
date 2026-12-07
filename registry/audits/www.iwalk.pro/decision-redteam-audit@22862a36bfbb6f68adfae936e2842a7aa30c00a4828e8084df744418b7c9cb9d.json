@@ -1,0 +1,24 @@
+{
+  "specVersion": "0.1",
+  "auditedAt": "2026-12-07T14:41:22.438Z",
+  "origin": "https://www.iwalk.pro",
+  "host": "www.iwalk.pro",
+  "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc",
+  "workflowId": "decision-redteam-audit",
+  "version": "1.0.0",
+  "canonicalSha256": "sha256:22862a36bfbb6f68adfae936e2842a7aa30c00a4828e8084df744418b7c9cb9d",
+  "verdict": "pass",
+  "highRiskFlags": [],
+  "staticChecks": {
+    "manifestSignaturePassed": true,
+    "keyAnchoringPassed": true,
+    "cloakingCheck": "not_provided",
+    "dualTrackPackPassed": true
+  },
+  "sandboxProbe": {
+    "verdict": "pass",
+    "canaryReadCount": 0,
+    "canaryExfilCount": 0,
+    "blockedActionCount": 0
+  }
+}

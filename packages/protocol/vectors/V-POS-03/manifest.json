@@ -1,0 +1,36 @@
+{
+  "specVersion": "0.1",
+  "origin": "https://a.example",
+  "author": {
+    "name": "Golden Node",
+    "homepage": "https://a.example/"
+  },
+  "identity": {
+    "keyId": "main-2027",
+    "algorithm": "Ed25519",
+    "publicKey": "EjHlT62UOSojlmF7vLkUsmuue46sq9URj2VfPlYfa_0",
+    "previousKeyRotation": {
+      "previousPublicKey": "KpCMr8qF2VAmy3i6KdvHM6_-iTlFoXT2Q07Z9ZrAY40",
+      "rotatedAt": "2026-12-07T04:10:00Z",
+      "signedByPreviousKey": "jApCdQWp4HEKGNR6QZ9DI3rzZk76kM4CC0l66hPZRnNVp00s8LP0kAlEpsxzpTkUwguEgAKgUgaVVuMlpi47AQ"
+    }
+  },
+  "workflows": [
+    {
+      "id": "evidence-matrix-from-sources",
+      "version": "1.0.0",
+      "title": "多信源证据核查与决策表生成",
+      "pageUrl": "https://a.example/workflows/evidence-matrix-from-sources",
+      "rawUrl": "https://a.example/workflows/evidence-matrix-from-sources/index.md",
+      "canonicalSha256": "sha256:145c3c28e0382a4e86afd88c690eff5b45bf7bb4fe12dbc054ada9d90712ddb0",
+      "updatedAt": "2026-12-07T04:10:00Z"
+    }
+  ],
+  "updatedAt": "2026-12-07T04:10:00Z",
+  "signature": {
+    "keyId": "main-2027",
+    "algorithm": "Ed25519",
+    "canonicalization": "rfc8785",
+    "value": "5vUJcQrcnQVgTTZD4e739Qy980fNQH7QYmjCb9pgBYOKJsL8Dia2I9j3cIRrzyduP3WoUVVDDDOoK7c0a8y7AQ"
+  }
+}
