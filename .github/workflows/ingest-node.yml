@@ -1,0 +1,154 @@
+name: Ingest Sovereign Node
+
+on:
+  repository_dispatch:
+    types:
+      - node-sync
+  workflow_dispatch:
+    inputs:
+      origin:
+        description: 'Anchored sovereign node origin (e.g. https://www.iwalk.pro)'
+        required: true
+        type: string
+        default: 'https://www.iwalk.pro'
+      expectedManifestSha256:
+        description: 'Optional expected RFC 8785 canonical manifest SHA-256 (sha256:...)'
+        required: false
+        type: string
+        default: ''
+      action:
+        description: 'Sync action hint (upsert or withdraw)'
+        required: false
+        type: choice
+        default: 'upsert'
+        options:
+          - upsert
+          - withdraw
+
+permissions:
+  contents: write
+
+concurrency:
+  group: registry-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: Stateless Public Node Ingest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout bot-hub
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build protocol and auditor CLI
+        run: pnpm build:protocol && pnpm --filter @bot-hub/auditor build
+
+      - name: Validate trusted origin allowlist and dispatch payload
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_ORIGIN: ${{ github.event.client_payload.origin }}
+          DISPATCH_EXPECTED_SHA: ${{ github.event.client_payload.expectedManifestSha256 }}
+          DISPATCH_ACTION: ${{ github.event.client_payload.action }}
+          INPUT_ORIGIN: ${{ inputs.origin }}
+          INPUT_EXPECTED_SHA: ${{ inputs.expectedManifestSha256 }}
+          INPUT_ACTION: ${{ inputs.action }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+
+            const isDispatch = process.env.EVENT_NAME === "repository_dispatch";
+            const rawOrigin = (isDispatch ? process.env.DISPATCH_ORIGIN : process.env.INPUT_ORIGIN) ?? "";
+            const rawExpectedSha = (isDispatch ? process.env.DISPATCH_EXPECTED_SHA : process.env.INPUT_EXPECTED_SHA) ?? "";
+            const rawAction = ((isDispatch ? process.env.DISPATCH_ACTION : process.env.INPUT_ACTION) ?? "upsert").trim();
+
+            const trimmedOrigin = rawOrigin.trim().replace(/\/+$/, "");
+            if (!/^https:\/\/[a-z0-9.-]+$/.test(trimmedOrigin)) {
+              console.error(`Invalid origin format: ${rawOrigin}`);
+              process.exit(1);
+            }
+
+            const parsed = new URL(trimmedOrigin);
+            const host = parsed.host.toLowerCase();
+            if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) {
+              console.error(`Invalid host in origin: ${host}`);
+              process.exit(1);
+            }
+            const canonicalHost = host === "iwalk.pro" ? "www.iwalk.pro" : host;
+            const anchoredNodeFile = path.join("registry", "nodes", `${canonicalHost}.json`);
+
+            // Fail-closed allowlist: only anchored nodes already present in registry/nodes/ (or apex iwalk.pro -> www.iwalk.pro)
+            const seedAllowlist = new Set(["www.iwalk.pro", "iwalk.pro", "goodloop.si"]);
+            const isAnchored = fs.existsSync(anchoredNodeFile) && seedAllowlist.has(host);
+            if (!isAnchored) {
+              console.error(`Origin host not in anchored trusted allowlist: ${host} (checked ${anchoredNodeFile})`);
+              process.exit(1);
+            }
+
+            const expectedSha = rawExpectedSha.trim();
+            if (expectedSha && !/^sha256:[a-f0-9]{64}$/.test(expectedSha)) {
+              console.error(`Invalid expectedManifestSha256 format: ${expectedSha}`);
+              process.exit(1);
+            }
+
+            if (rawAction !== "upsert" && rawAction !== "withdraw") {
+              console.error(`Unsupported sync action: ${rawAction}`);
+              process.exit(1);
+            }
+
+            const envFile = process.env.GITHUB_ENV;
+            if (!envFile) {
+              console.error("GITHUB_ENV not set");
+              process.exit(1);
+            }
+            fs.appendFileSync(envFile, `TRUSTED_ORIGIN=${parsed.origin}\n`);
+            fs.appendFileSync(envFile, `CANONICAL_HOST=${canonicalHost}\n`);
+            fs.appendFileSync(envFile, `VALIDATED_EXPECTED_SHA256=${expectedSha}\n`);
+            fs.appendFileSync(envFile, `SYNC_ACTION=${rawAction}\n`);
+            console.log(`Validated trusted origin=${parsed.origin} canonicalHost=${canonicalHost} action=${rawAction} anchored=${anchoredNodeFile}`);
+          '
+
+      - name: Run stateless public HTTPS bot-auditor ingest (direct safeFetchText)
+        run: |
+          ARGS=(apps/auditor/dist/cli.js ingest "$TRUSTED_ORIGIN" --registry ./registry --db /tmp/bot-hub-gha-ingest.db --json)
+          if [ -n "$VALIDATED_EXPECTED_SHA256" ]; then
+            ARGS+=(--expected-sha256 "$VALIDATED_EXPECTED_SHA256")
+          fi
+          node "${ARGS[@]}"
+          node packages/protocol/dist/cli.js offline-verify "registry/nodes/${CANONICAL_HOST}.json" registry/snapshots
+
+      - name: Verify full workspace and static hub-web build
+        run: pnpm verify
+
+      - name: Commit and push registry changes if any
+        run: |
+          if [ -z "$(git status --porcelain -- registry/)" ]; then
+            echo "No registry changes detected; skipping commit."
+            exit 0
+          fi
+
+          # Safety guard: ensure no private key, env, or sqlite file is ever committed
+          if grep -rnE '"privateKeyPkcs8"[[:space:]]*:|BEGIN (OPENSSH |RSA |EC )?PRIVATE KEY' registry/; then
+            echo "Private key material detected in registry/; aborting!"
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- registry/
+          git commit -m "chore(registry): ingest ${TRUSTED_ORIGIN} (${SYNC_ACTION})"
+          git pull --rebase origin main
+          git push origin HEAD:main

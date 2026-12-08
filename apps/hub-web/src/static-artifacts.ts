@@ -3,6 +3,12 @@ import {
   type CatalogWorkflowItem,
   type GeneratedCatalog,
 } from './catalog';
+import {
+  buildHubCanonicalUrl,
+  HUB_SITE_BRAND,
+  HUB_SITE_ORIGIN,
+  NODE_ONE_ORIGIN,
+} from './site-config';
 
 export interface PublicCatalog {
   generatedAt: string;
@@ -85,14 +91,14 @@ export function buildLlmsTxt(catalog: GeneratedCatalog): string {
         ];
 
   return [
-    '# Bot Hub — 去中心化个人 Bot 工作流全局索引',
+    `# ${HUB_SITE_BRAND} (${HUB_SITE_ORIGIN}) — 去中心化个人 Bot 工作流全局索引`,
     '',
-    '> 面向个人数据主权的开放 Bot 工作流目录。读者免登录、0 Cookie、0 第三方追踪；所有工作流均经 Ed25519 验签、双轨安全扫描与 SHA-256 哈希锁定。',
+    `> 面向个人数据主权的开放 Bot 工作流聚合索引站（主域名：${HUB_SITE_ORIGIN}；与既有新手教程站及 1 号异构节点 ${NODE_ONE_ORIGIN} 独立区分）。读者免登录、0 Cookie、0 第三方追踪；所有工作流均经 Ed25519 验签、双轨安全扫描与 SHA-256 哈希锁定。`,
     '',
     '## 机器可读入口与接入指南',
     '',
-    '- [全局目录 JSON](/catalog.json)',
-    '- [创作者 10 分钟极简接入指南](/join/)',
+    `- [全局目录 JSON](/catalog.json)（${buildHubCanonicalUrl('/catalog.json')}）`,
+    `- [创作者 10 分钟极简接入指南](/join/)（${buildHubCanonicalUrl('/join/')}）`,
     '',
     '## 已核验工作流快照',
     '',
@@ -116,8 +122,9 @@ function escapeHtmlText(value: string): string {
 
 export function injectPrerenderedDocument(
   templateHtml: string,
-  params: { appHtml: string; title: string; description: string },
+  params: { appHtml: string; title: string; description: string; canonicalPath?: string },
 ): string {
+  const canonicalUrl = buildHubCanonicalUrl(params.canonicalPath ?? '/');
   let html = templateHtml.replace('<!--app-html-->', () => params.appHtml);
   html = html.replace(
     /<title>[\s\S]*?<\/title>/,
@@ -127,5 +134,16 @@ export function injectPrerenderedDocument(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
     () => `<meta name="description" content="${escapeHtmlAttr(params.description)}" />`,
   );
+  if (/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/.test(html)) {
+    html = html.replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+      () => `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+    );
+  } else {
+    html = html.replace(
+      /<\/head>/,
+      () => `    <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />\n  </head>`,
+    );
+  }
   return html;
 }

@@ -1204,4 +1204,222 @@ describe('@bot-hub/auditor End-to-End ingestNode, Cloaking, Key Rotation, Webhoo
       tmp.cleanup();
     }
   });
+
+  it('deletes withdrawn snapshot and appends withdrawal tombstone on anchored re-sign, and blocks forged-key withdrawal (G6-1c)', async () => {
+    const tmp = makeTempRegistry();
+    const db = new AuditorDatabase(':memory:');
+    try {
+      const kpAuthor = await generateEd25519KeyPair();
+      const kpAttacker = await generateEd25519KeyPair();
+      const wfKeep = makeValidWorkflowMarkdown({ id: 'keep-pack', version: '1.0.0', title: '保留工作流' });
+      const wfRemove = makeValidWorkflowMarkdown({ id: 'withdraw-me', version: '1.0.0', title: '待撤回工作流' });
+
+      const makeFetcher = (files: Map<string, string>): IngestFetcher => async (url) => ({
+        finalUrl: url,
+        status: 200,
+        contentType: url.endsWith('.json') ? 'application/json' : 'text/markdown',
+        bytes: new TextEncoder().encode(files.get(url) ?? ''),
+      });
+
+      // 1. 首次入库 2 份工作流
+      const fInitial = await buildSignedNodeFixture({
+        origin: 'https://www.iwalk.pro',
+        keyPair: kpAuthor,
+        workflows: [
+          { id: 'keep-pack', version: '1.0.0', title: '保留工作流', markdown: wfKeep },
+          { id: 'withdraw-me', version: '1.0.0', title: '待撤回工作流', markdown: wfRemove },
+        ],
+      });
+      const r1 = await ingestNode({
+        origin: 'https://www.iwalk.pro',
+        registryDir: tmp.dir,
+        fetcher: makeFetcher(fInitial.files),
+        db,
+      });
+      expect(r1.ok).toBe(true);
+      if (!r1.ok) return;
+      expect(r1.withdrawnWorkflowIds).toEqual([]);
+      const removedWfInitial = r1.workflows.find((w) => w.id === 'withdraw-me')!;
+      const keepWfInitial = r1.workflows.find((w) => w.id === 'keep-pack')!;
+      expect(fs.existsSync(removedWfInitial.snapshotFile)).toBe(true);
+
+      // 2. 伪造换钥撤回（未锚定私钥且无 previousKeyRotation）-> 必须按 UNVERIFIED_KEY_CHANGE 拒收且旧快照与账本不动
+      const fForgedWithdraw = await buildSignedNodeFixture({
+        origin: 'https://www.iwalk.pro',
+        keyPair: kpAttacker,
+        keyId: 'attacker-2026',
+        workflows: [{ id: 'keep-pack', version: '1.0.0', title: '保留工作流', markdown: wfKeep }],
+        updatedAt: '2026-12-08T05:00:00Z',
+      });
+      const freshDb = new AuditorDatabase(':memory:');
+      try {
+        const rForged = await ingestNode({
+          origin: 'https://www.iwalk.pro',
+          registryDir: tmp.dir,
+          fetcher: makeFetcher(fForgedWithdraw.files),
+          db: freshDb,
+        });
+        expect(rForged.ok).toBe(false);
+        if (!rForged.ok) {
+          expect(rForged.code).toBe('UNVERIFIED_KEY_CHANGE');
+        }
+      } finally {
+        freshDb.close();
+      }
+      expect(fs.existsSync(removedWfInitial.snapshotFile)).toBe(true);
+      const auditsBeforeWithdraw = fs.readdirSync(path.join(tmp.dir, 'audits', 'www.iwalk.pro'));
+      expect(auditsBeforeWithdraw.some((f) => f.includes('@withdrawn-'))).toBe(false);
+
+      // 3. 作者本人使用锚定私钥合法撤回 withdraw-me -> 删除旧快照 + 追加撤回墓碑
+      const fValidWithdraw = await buildSignedNodeFixture({
+        origin: 'https://www.iwalk.pro',
+        keyPair: kpAuthor,
+        workflows: [{ id: 'keep-pack', version: '1.0.0', title: '保留工作流', markdown: wfKeep }],
+        updatedAt: '2026-12-08T05:05:00Z',
+      });
+      const rWithdraw = await ingestNode({
+        origin: 'https://www.iwalk.pro',
+        registryDir: tmp.dir,
+        expectedManifestSha256: fValidWithdraw.manifestSha256,
+        fetcher: makeFetcher(fValidWithdraw.files),
+        db,
+      });
+      expect(rWithdraw.ok).toBe(true);
+      if (!rWithdraw.ok) return;
+
+      expect(rWithdraw.withdrawnWorkflowIds).toEqual(['withdraw-me']);
+      expect(rWithdraw.withdrawnTombstones).toHaveLength(1);
+      const tombstoneSummary = rWithdraw.withdrawnTombstones[0]!;
+      expect(tombstoneSummary.id).toBe('withdraw-me');
+      expect(tombstoneSummary.previousSha256).toBe(removedWfInitial.canonicalSha256);
+      expect(tombstoneSummary.removedSnapshotFile).toBe(removedWfInitial.snapshotFile);
+
+      // 已撤回快照已删除，保留工作流快照完好
+      expect(fs.existsSync(removedWfInitial.snapshotFile)).toBe(false);
+      expect(fs.existsSync(keepWfInitial.snapshotFile)).toBe(true);
+
+      // 墓碑文件存在且字段完整，原历史审计记录仍保留（只追加）
+      expect(fs.existsSync(tombstoneSummary.tombstoneFile)).toBe(true);
+      expect(path.basename(tombstoneSummary.tombstoneFile)).toMatch(/^withdraw-me@withdrawn-.*\.json$/);
+      expect(fs.existsSync(removedWfInitial.auditFile)).toBe(true);
+
+      const tombstoneJson = JSON.parse(fs.readFileSync(tombstoneSummary.tombstoneFile, 'utf8')) as {
+        action: string;
+        origin: string;
+        host: string;
+        publicKey: string;
+        workflowId: string;
+        previousVersion: string;
+        previousSha256: string;
+        manifestSha256: string;
+        withdrawnAt: string;
+      };
+      expect(tombstoneJson.action).toBe('withdrawn');
+      expect(tombstoneJson.origin).toBe('https://www.iwalk.pro');
+      expect(tombstoneJson.host).toBe('www.iwalk.pro');
+      expect(tombstoneJson.publicKey).toBe(kpAuthor.publicKey);
+      expect(tombstoneJson.workflowId).toBe('withdraw-me');
+      expect(tombstoneJson.previousVersion).toBe('1.0.0');
+      expect(tombstoneJson.previousSha256).toBe(removedWfInitial.canonicalSha256);
+      expect(tombstoneJson.manifestSha256).toBe(fValidWithdraw.manifestSha256);
+      expect(tombstoneJson.withdrawnAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+      // 节点清单独立验签通过，且 SQLite audit_runs 记录了 withdrawnWorkflowIds
+      const nodeJson = JSON.parse(fs.readFileSync(rWithdraw.nodeFile, 'utf8'));
+      const verified = await verifyNodeManifest(nodeJson, {
+        anchoredPublicKey: kpAuthor.publicKey,
+        expectedOrigin: 'https://www.iwalk.pro',
+      });
+      expect(verified.ok).toBe(true);
+      if (verified.ok) {
+        expect(verified.manifest.workflows.map((w) => w.id)).toEqual(['keep-pack']);
+      }
+      const latestRun = db.getAuditRuns('https://www.iwalk.pro').at(-1);
+      const latestReport = JSON.parse(latestRun?.report_json ?? '{}') as {
+        withdrawnWorkflowIds?: string[];
+      };
+      expect(latestReport.withdrawnWorkflowIds).toEqual(['withdraw-me']);
+    } finally {
+      db.close();
+      tmp.cleanup();
+    }
+  });
+
+  it('prunes superseded snapshots on workflow version upgrade without writing tombstones and stays idempotent on unchanged re-ingest', async () => {
+    const tmp = makeTempRegistry();
+    const db = new AuditorDatabase(':memory:');
+    try {
+      const kp = await generateEd25519KeyPair();
+      const wfV1 = makeValidWorkflowMarkdown({ id: 'upgrade-pack', version: '1.0.0', title: '升级工作流' });
+      const wfV2 = makeValidWorkflowMarkdown({
+        id: 'upgrade-pack',
+        version: '1.0.1',
+        title: '升级工作流',
+        extraInstruction: '4. 输入文件齐全时单条指标缺失须保持 COMPLETED。',
+      });
+
+      const makeFetcher = (files: Map<string, string>): IngestFetcher => async (url) => ({
+        finalUrl: url,
+        status: 200,
+        contentType: url.endsWith('.json') ? 'application/json' : 'text/markdown',
+        bytes: new TextEncoder().encode(files.get(url) ?? ''),
+      });
+
+      const f1 = await buildSignedNodeFixture({
+        origin: 'https://www.iwalk.pro',
+        keyPair: kp,
+        workflows: [{ id: 'upgrade-pack', version: '1.0.0', title: '升级工作流', markdown: wfV1 }],
+      });
+      const r1 = await ingestNode({
+        origin: 'https://www.iwalk.pro',
+        registryDir: tmp.dir,
+        fetcher: makeFetcher(f1.files),
+        db,
+      });
+      expect(r1.ok).toBe(true);
+      if (!r1.ok) return;
+      const snapV1 = r1.workflows[0]!.snapshotFile;
+      const auditV1 = r1.workflows[0]!.auditFile;
+      const auditV1Raw = fs.readFileSync(auditV1, 'utf8');
+
+      // 重复拉取无变更节点：审计文件保持幂等不产生时间戳噪音
+      const rSame = await ingestNode({
+        origin: 'https://www.iwalk.pro',
+        registryDir: tmp.dir,
+        fetcher: makeFetcher(f1.files),
+        db,
+      });
+      expect(rSame.ok).toBe(true);
+      expect(fs.readFileSync(auditV1, 'utf8')).toBe(auditV1Raw);
+
+      // 升版 1.0.0 -> 1.0.1：清理旧版快照，写入新版快照，不产生撤回墓碑
+      const f2 = await buildSignedNodeFixture({
+        origin: 'https://www.iwalk.pro',
+        keyPair: kp,
+        workflows: [{ id: 'upgrade-pack', version: '1.0.1', title: '升级工作流', markdown: wfV2 }],
+        updatedAt: '2026-12-08T05:10:00Z',
+      });
+      const r2 = await ingestNode({
+        origin: 'https://www.iwalk.pro',
+        registryDir: tmp.dir,
+        fetcher: makeFetcher(f2.files),
+        db,
+      });
+      expect(r2.ok).toBe(true);
+      if (!r2.ok) return;
+      const snapV2 = r2.workflows[0]!.snapshotFile;
+
+      expect(r2.withdrawnWorkflowIds).toEqual([]);
+      expect(r2.withdrawnTombstones).toEqual([]);
+      expect(r2.removedSupersededSnapshots).toEqual([snapV1]);
+      expect(fs.existsSync(snapV1)).toBe(false);
+      expect(fs.existsSync(snapV2)).toBe(true);
+      expect(fs.existsSync(auditV1)).toBe(true);
+      const audits = fs.readdirSync(path.join(tmp.dir, 'audits', 'www.iwalk.pro'));
+      expect(audits.some((f) => f.includes('@withdrawn-'))).toBe(false);
+    } finally {
+      db.close();
+      tmp.cleanup();
+    }
+  });
 });

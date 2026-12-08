@@ -5,6 +5,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { App } from '../src/App';
 import { assertSafeRouteSegment, type GeneratedCatalog } from '../src/catalog';
+import { HUB_SITE_BRAND, HUB_SITE_HOST } from '../src/site-config';
 import {
   buildHeadersFile,
   buildLlmsTxt,
@@ -35,9 +36,9 @@ export function prerenderSite(options: PrerenderSiteOptions): PrerenderSiteResul
   );
   const finalIndexHtml = injectPrerenderedDocument(templateHtml, {
     appHtml: directoryAppHtml,
-    title: 'Bot Hub · 去中心化个人 Bot 工作流索引',
-    description:
-      '去中心化个人 Bot 工作流索引站：域名与 Ed25519 公钥主权锚定、本地纯文件 I/O 契约、零登录、零隐私追踪。',
+    title: `${HUB_SITE_BRAND} · ${HUB_SITE_HOST} · 去中心化个人 Bot 工作流索引`,
+    description: `${HUB_SITE_BRAND} (${HUB_SITE_HOST}) 去中心化个人 Bot 工作流索引站：域名与 Ed25519 公钥主权锚定、本地纯文件 I/O 契约、零登录、零隐私追踪。`,
+    canonicalPath: '/',
   });
   fs.writeFileSync(path.join(distDir, 'index.html'), finalIndexHtml, 'utf8');
 
@@ -49,9 +50,9 @@ export function prerenderSite(options: PrerenderSiteOptions): PrerenderSiteResul
   );
   const finalJoinHtml = injectPrerenderedDocument(templateHtml, {
     appHtml: joinAppHtml,
-    title: '接入你的博客 · 10 分钟极简指南 · Bot Hub',
-    description:
-      '零技术栈门槛接入 Bot Hub：在任意独立域名托管 /.well-known/bot-node.json 与四要素 Markdown 工作流，本地 Ed25519 签验，零账号、零托管商锁死。',
+    title: `接入你的博客 · 10 分钟极简指南 · ${HUB_SITE_BRAND}`,
+    description: `零技术栈门槛接入 ${HUB_SITE_HOST}：在任意独立域名托管 /.well-known/bot-node.json 与四要素 Markdown 工作流，本地 Ed25519 签验，零账号、零托管商锁死。`,
+    canonicalPath: '/join/',
   });
   fs.writeFileSync(path.join(joinDir, 'index.html'), finalJoinHtml, 'utf8');
   const staticPages = ['join/index.html'];
@@ -72,8 +73,9 @@ export function prerenderSite(options: PrerenderSiteOptions): PrerenderSiteResul
     );
     const detailHtml = injectPrerenderedDocument(templateHtml, {
       appHtml: detailAppHtml,
-      title: `${item.title} · Bot Hub`,
+      title: `${item.title} · ${HUB_SITE_BRAND}`,
       description: `${item.summary}（来源: ${item.host}, 权限: ${item.fsMode}, network: ${item.network}）`,
+      canonicalPath: item.detailPath,
     });
     const outFile = path.join(detailDir, 'index.html');
     fs.writeFileSync(outFile, detailHtml, 'utf8');

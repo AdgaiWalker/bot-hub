@@ -19,6 +19,13 @@ import {
   MINIMAL_MANIFEST_TEMPLATE,
   MINIMAL_WORKFLOW_TEMPLATE,
 } from './join-guide';
+import {
+  HUB_REPO_SLUG,
+  HUB_REPO_URL,
+  HUB_SITE_HOST,
+  HUB_SITE_ORIGIN,
+  NODE_ONE_ORIGIN,
+} from './site-config';
 
 export interface AppProps {
   catalog?: GeneratedCatalog;
@@ -237,6 +244,7 @@ function DirectoryView({ catalog }: { catalog: GeneratedCatalog }) {
         <div>
           <h1>Bot Hub · 去中心化个人 Bot 工作流索引</h1>
           <p className="hub-meta hub-nums">
+            <span>{`主站：${HUB_SITE_HOST}`}</span>
             <span>免登录 · 0 Cookie · 0 第三方追踪</span>
             <span>{`已收录 ${catalog.nodeCount} 个独立主权站`}</span>
             <span>{`${catalog.workflowCount} 份经哈希锁定的工作流`}</span>
@@ -522,7 +530,7 @@ function DirectoryView({ catalog }: { catalog: GeneratedCatalog }) {
 
       <footer className="hub-footer">
         <p>
-          本平台为纯静态主权索引站：所有公开快照与 Ed25519 公钥存放于 Git 账本，可离线验签并在用户本机运行。
+          {`本平台（${HUB_SITE_ORIGIN}）为纯静态主权索引站，与既有新手教程站暨 1 号异构节点（${NODE_ONE_ORIGIN}）独立区分：所有公开快照与 Ed25519 公钥存放于 Git 账本，可离线验签并在用户本机运行。`}
         </p>
       </footer>
     </div>
@@ -871,7 +879,7 @@ function WorkflowDetailView({
 
       <footer className="hub-footer">
         <p>
-          离线逃生保障：即使本索引站永久下线，凭本页 Ed25519 公钥与 Git 账本快照仍可独立验签运行。
+          {`离线逃生保障：即使 ${HUB_SITE_HOST} 索引站永久下线，凭本页 Ed25519 公钥与 Git 账本快照仍可独立验签运行。`}
         </p>
       </footer>
     </div>
@@ -915,6 +923,7 @@ function JoinGuideView() {
         <article className="hub-detail">
           <div className="hub-detail-head">
             <p className="hub-meta">
+              <span>{`聚合主站：${HUB_SITE_HOST}`}</span>
               <span>零技术栈门槛</span>
               <span>只需 2 个静态文件</span>
               <span>私钥永不离机</span>
@@ -922,7 +931,7 @@ function JoinGuideView() {
             </p>
             <h1 data-pagefind-meta="title">接入你的博客 · 10 分钟极简指南</h1>
             <p className="hub-summary">
-              无论你的个人站使用 Hugo、Hexo、WordPress、Docusaurus、React 还是纯手写静态 HTML，都不需要改后端、装插件或注册平台账号。只要在你可控的 HTTPS 域名下放好 2 个静态文件并用本地私钥签个名，就能作为独立主权节点接入 Bot Hub。
+              {`无论你的个人站使用 Hugo、Hexo、WordPress、Docusaurus、React 还是纯手写静态 HTML，都不需要改后端、装插件或注册平台账号。只要在你可控的 HTTPS 域名下放好 2 个静态文件并用本地私钥签个名，就能作为独立主权节点接入 ${HUB_SITE_ORIGIN}（聚合索引主站；既有新手教程站 ${NODE_ONE_ORIGIN} 保持独立并作为 1 号异构节点）。`}
             </p>
           </div>
 
@@ -1116,13 +1125,18 @@ function JoinGuideView() {
               <div className="hub-fact-row">
                 <dt>方式 A：GitHub PR</dt>
                 <dd>
-                  向 <code>bot-hub</code> 公开账本仓库提 Pull Request（或 Issue），写明你的独立站 <code>origin</code>、<code>/.well-known/bot-node.json</code> 链接与 Ed25519 公钥指纹。
+                  向{' '}
+                  <a href={HUB_REPO_URL} target="_blank" rel="noopener noreferrer">
+                    <code>{HUB_REPO_SLUG}</code>
+                  </a>{' '}
+                  公开账本仓库提 Pull Request（或 Issue），写明你的独立站 <code>origin</code>、
+                  <code>/.well-known/bot-node.json</code> 链接与 Ed25519 公钥指纹。
                 </dd>
               </div>
               <div className="hub-fact-row">
                 <dt>方式 B：发给站主审核</dt>
                 <dd>
-                  直接把你的域名（如 <code>https://your-blog.example</code>）和公钥指纹发给站主；站主在本地隔离沙盒完成验签、双轨安检与蜜罐复核后合入 <code>registry/</code>，静态站重新构建即刻上线。
+                  {`直接把你的域名（如 https://your-blog.example）和公钥指纹发给站主；站主在隔离沙盒完成验签、双轨安检与蜜罐复核后合入 registry/，${HUB_SITE_HOST} 静态站重新构建即刻上线。`}
                 </dd>
               </div>
               <div className="hub-fact-row">

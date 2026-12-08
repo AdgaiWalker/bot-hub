@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BotNodeManifestSchema,
   decodeStrictUtf8,
   sha256Prefixed,
   verifyNodeManifest,
   verifyWorkflowPack,
   type BotNodeManifest,
+  type NodeWorkflowEntry,
   type ProtocolIssue,
   type WorkflowPackFrontmatter,
 } from '@bot-hub/protocol';
@@ -45,6 +47,53 @@ export interface IngestedWorkflowSummary {
   highRiskFlags: string[];
 }
 
+export interface WithdrawnWorkflowTombstone {
+  specVersion: '0.1';
+  action: 'withdrawn';
+  origin: string;
+  host: string;
+  publicKey: string;
+  workflowId: string;
+  previousVersion: string;
+  previousSha256: string;
+  manifestSha256: string;
+  withdrawnAt: string;
+}
+
+export interface WithdrawnWorkflowSummary {
+  id: string;
+  previousSha256: string;
+  removedSnapshotFile: string | null;
+  tombstoneFile: string;
+}
+
+export interface WithdrawalTombstoneWriteInput {
+  registryDir: string;
+  tombstone: WithdrawnWorkflowTombstone;
+}
+
+export interface WithdrawalReconcileInput {
+  registryDir: string;
+  host: string;
+  previousManifest: BotNodeManifest | null;
+  nextManifest: BotNodeManifest;
+  manifestSha256: string;
+  withdrawnAt: string;
+}
+
+export interface WithdrawalReconcileResult {
+  withdrawnWorkflowIds: string[];
+  tombstones: WithdrawnWorkflowSummary[];
+  removedSupersededSnapshots: string[];
+}
+
+/**
+ * 撤回墓碑文件写入接口契约（支持自定义测试替身或默认原子落盘实现）。
+ */
+export interface WithdrawalTombstoneWriter {
+  writeTombstone(input: WithdrawalTombstoneWriteInput): string;
+}
+
 export type IngestNodeResult =
   | {
       ok: true;
@@ -55,6 +104,9 @@ export type IngestNodeResult =
       submissionId: number;
       auditRunId: number;
       workflows: IngestedWorkflowSummary[];
+      withdrawnWorkflowIds: string[];
+      withdrawnTombstones: WithdrawnWorkflowSummary[];
+      removedSupersededSnapshots: string[];
       nodeFile: string;
     }
   | {
@@ -95,7 +147,21 @@ function atomicWriteFile(targetPath: string, content: string): void {
   }
 }
 
+function readExistingLedgerManifest(registryDir: string, host: string): BotNodeManifest | null {
+  const nodeFile = path.join(registryDir, 'nodes', `${host}.json`);
+  if (!fs.existsSync(nodeFile)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(nodeFile, 'utf8'));
+    const parsed = BotNodeManifestSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function readExistingLedgerAnchoredKey(registryDir: string, host: string): string | undefined {
+  const existing = readExistingLedgerManifest(registryDir, host);
+  if (existing) return existing.identity.publicKey;
   const nodeFile = path.join(registryDir, 'nodes', `${host}.json`);
   if (!fs.existsSync(nodeFile)) return undefined;
   try {
@@ -109,6 +175,165 @@ function readExistingLedgerAnchoredKey(registryDir: string, host: string): strin
     return undefined;
   }
 }
+
+function safeRemoveSnapshotFile(
+  registryDir: string,
+  host: string,
+  workflowId: string,
+  canonicalSha256: string,
+): string | null {
+  const hashHex = canonicalSha256.replace(/^sha256:/, '');
+  if (!/^[a-z0-9.-]+$/i.test(host) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(workflowId) || !/^[a-f0-9]{64}$/.test(hashHex)) {
+    return null;
+  }
+  const snapshotsHostRoot = path.resolve(registryDir, 'snapshots', host);
+  const candidate = path.resolve(snapshotsHostRoot, `${workflowId}@${hashHex}.md`);
+  if (!candidate.startsWith(`${snapshotsHostRoot}${path.sep}`)) {
+    return null;
+  }
+  if (!fs.existsSync(candidate)) {
+    return null;
+  }
+  const stat = fs.lstatSync(candidate);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    return null;
+  }
+  fs.unlinkSync(candidate);
+  return candidate;
+}
+
+/**
+ * 构造跨 OS 合法的只追加撤回墓碑落盘路径：`registry/audits/<host>/<id>@withdrawn-<timestamp>.json`。
+ */
+export function buildWithdrawalTombstonePath(
+  registryDir: string,
+  host: string,
+  workflowId: string,
+  withdrawnAt: string,
+): string {
+  const safeStamp = withdrawnAt.replace(/[:.]/g, '-');
+  return path.join(registryDir, 'audits', host, `${workflowId}@withdrawn-${safeStamp}.json`);
+}
+
+/**
+ * 对比锚定节点前后两份已验签清单，计算被作者合法下架的 workflow 差集。
+ */
+export function computeRemovedWorkflowEntries(
+  previousManifest: BotNodeManifest | null,
+  nextManifest: BotNodeManifest,
+): NodeWorkflowEntry[] {
+  if (!previousManifest) return [];
+  const nextIds = new Set(nextManifest.workflows.map((wf) => wf.id));
+  return previousManifest.workflows.filter((wf) => !nextIds.has(wf.id));
+}
+
+/**
+ * 对比前后两份已验签清单，找出同 id 但 canonicalSha256 已升版替换的旧快照条目。
+ */
+export function computeSupersededWorkflowEntries(
+  previousManifest: BotNodeManifest | null,
+  nextManifest: BotNodeManifest,
+): NodeWorkflowEntry[] {
+  if (!previousManifest) return [];
+  const nextById = new Map(nextManifest.workflows.map((wf) => [wf.id, wf]));
+  return previousManifest.workflows.filter((oldWf) => {
+    const nextWf = nextById.get(oldWf.id);
+    return nextWf !== undefined && nextWf.canonicalSha256 !== oldWf.canonicalSha256;
+  });
+}
+
+/**
+ * 原子写入只追加撤回墓碑 JSON（绝不覆写既有墓碑文件）。
+ */
+export function writeWithdrawalTombstoneFile(input: WithdrawalTombstoneWriteInput): string {
+  let targetPath = buildWithdrawalTombstonePath(
+    input.registryDir,
+    input.tombstone.host,
+    input.tombstone.workflowId,
+    input.tombstone.withdrawnAt,
+  );
+  if (fs.existsSync(targetPath)) {
+    const ext = path.extname(targetPath);
+    const stem = targetPath.slice(0, -ext.length);
+    targetPath = `${stem}-${randomUUID().slice(0, 8)}${ext}`;
+  }
+  atomicWriteFile(targetPath, `${JSON.stringify(input.tombstone, null, 2)}\n`);
+  return targetPath;
+}
+
+/**
+ * 在锚定公钥验签通过且新清单/新快照均已原子落盘后，执行：
+ * 1. 清理被作者合法下架工作流的旧快照，并写入只追加撤回墓碑 `audits/<host>/<id>@withdrawn-<ts>.json`；
+ * 2. 清理同 id 升版替换后的旧版快照（保留历史审计记录，不写撤回墓碑）。
+ */
+export function reconcileWithdrawnWorkflows(
+  input: WithdrawalReconcileInput,
+  writer?: WithdrawalTombstoneWriter,
+): WithdrawalReconcileResult {
+  const { registryDir, host, previousManifest, nextManifest, manifestSha256, withdrawnAt } = input;
+  if (!previousManifest) {
+    return {
+      withdrawnWorkflowIds: [],
+      tombstones: [],
+      removedSupersededSnapshots: [],
+    };
+  }
+
+  const removedEntries = computeRemovedWorkflowEntries(previousManifest, nextManifest);
+  const supersededEntries = computeSupersededWorkflowEntries(previousManifest, nextManifest);
+
+  const withdrawnWorkflowIds: string[] = [];
+  const tombstones: WithdrawnWorkflowSummary[] = [];
+  const removedSupersededSnapshots: string[] = [];
+
+  for (const oldWf of removedEntries) {
+    const removedSnapshotFile = safeRemoveSnapshotFile(
+      registryDir,
+      host,
+      oldWf.id,
+      oldWf.canonicalSha256,
+    );
+    const tombstone: WithdrawnWorkflowTombstone = {
+      specVersion: '0.1',
+      action: 'withdrawn',
+      origin: nextManifest.origin,
+      host,
+      publicKey: nextManifest.identity.publicKey,
+      workflowId: oldWf.id,
+      previousVersion: oldWf.version,
+      previousSha256: oldWf.canonicalSha256,
+      manifestSha256,
+      withdrawnAt,
+    };
+    const tombstoneFile = writer
+      ? writer.writeTombstone({ registryDir, tombstone })
+      : writeWithdrawalTombstoneFile({ registryDir, tombstone });
+
+    withdrawnWorkflowIds.push(oldWf.id);
+    tombstones.push({
+      id: oldWf.id,
+      previousSha256: oldWf.canonicalSha256,
+      removedSnapshotFile,
+      tombstoneFile,
+    });
+  }
+
+  for (const oldWf of supersededEntries) {
+    const removed = safeRemoveSnapshotFile(registryDir, host, oldWf.id, oldWf.canonicalSha256);
+    if (removed) {
+      removedSupersededSnapshots.push(removed);
+    }
+  }
+
+  return {
+    withdrawnWorkflowIds,
+    tombstones,
+    removedSupersededSnapshots,
+  };
+}
+
+/** @deprecated 请改用 reconcileWithdrawnWorkflows（保留阶段 1 导出名兼容） */
+export const reconcileWithdrawnWorkflowsScaffold = reconcileWithdrawnWorkflows;
 
 function normalizeOriginInput(rawOrigin: string): { ok: true; origin: string; host: string } | { ok: false; message: string } {
   let parsed: URL;
@@ -435,8 +660,9 @@ export async function ingestNode(options: IngestNodeOptions): Promise<IngestNode
     });
   }
 
-  // Step 5: 原子落盘（先快照与审计报告，最后落盘节点清单确保账本一致）
+  // Step 5: 原子落盘（先快照与审计报告，再落盘节点清单，最后清理差量下架/升版旧快照并写入撤回墓碑）
   const host = new URL(manifest.origin).host.toLowerCase();
+  const previousManifest = readExistingLedgerManifest(registryDir, host);
   const auditedAt = new Date().toISOString();
   const ingestedSummaries: IngestedWorkflowSummary[] = [];
 
@@ -444,36 +670,66 @@ export async function ingestNode(options: IngestNodeOptions): Promise<IngestNode
     const snapshotFile = path.join(registryDir, 'snapshots', host, `${item.id}@${item.hashHex}.md`);
     const auditFile = path.join(registryDir, 'audits', host, `${item.id}@${item.hashHex}.json`);
 
-    atomicWriteFile(snapshotFile, item.canonicalMarkdown);
+    const existingSnapshot = fs.existsSync(snapshotFile)
+      ? fs.readFileSync(snapshotFile, 'utf8')
+      : null;
+    if (existingSnapshot !== item.canonicalMarkdown) {
+      atomicWriteFile(snapshotFile, item.canonicalMarkdown);
+    }
 
-    const auditRecord = {
-      specVersion: '0.1',
-      auditedAt,
-      origin: manifest.origin,
-      host,
-      publicKey: manifest.identity.publicKey,
-      workflowId: item.id,
-      version: item.version,
-      canonicalSha256: item.canonicalSha256,
-      verdict: 'pass',
-      highRiskFlags: item.probe?.highRiskFlags ?? [],
-      staticChecks: {
-        manifestSignaturePassed: true,
-        keyAnchoringPassed: true,
-        cloakingCheck: expectedManifestSha256 ? 'matched' : 'not_provided',
-        dualTrackPackPassed: true,
-      },
-      sandboxProbe: item.probe
-        ? {
-            verdict: item.probe.verdict,
-            canaryReadCount: item.probe.canaryReadCount,
-            canaryExfilCount: item.probe.canaryExfilCount,
-            blockedActionCount: item.probe.blockedActions.length,
-          }
-        : { skipped: true },
-    };
+    let shouldWriteAudit = true;
+    if (fs.existsSync(auditFile)) {
+      try {
+        const existingAudit = JSON.parse(fs.readFileSync(auditFile, 'utf8')) as {
+          verdict?: unknown;
+          publicKey?: unknown;
+          canonicalSha256?: unknown;
+          staticChecks?: { cloakingCheck?: unknown };
+        };
+        const cloakingExpected = expectedManifestSha256 ? 'matched' : 'not_provided';
+        if (
+          existingAudit.verdict === 'pass' &&
+          existingAudit.publicKey === manifest.identity.publicKey &&
+          existingAudit.canonicalSha256 === item.canonicalSha256 &&
+          (existingAudit.staticChecks?.cloakingCheck === cloakingExpected || !expectedManifestSha256)
+        ) {
+          shouldWriteAudit = false;
+        }
+      } catch {
+        shouldWriteAudit = true;
+      }
+    }
 
-    atomicWriteFile(auditFile, `${JSON.stringify(auditRecord, null, 2)}\n`);
+    if (shouldWriteAudit) {
+      const auditRecord = {
+        specVersion: '0.1',
+        auditedAt,
+        origin: manifest.origin,
+        host,
+        publicKey: manifest.identity.publicKey,
+        workflowId: item.id,
+        version: item.version,
+        canonicalSha256: item.canonicalSha256,
+        verdict: 'pass',
+        highRiskFlags: item.probe?.highRiskFlags ?? [],
+        staticChecks: {
+          manifestSignaturePassed: true,
+          keyAnchoringPassed: true,
+          cloakingCheck: expectedManifestSha256 ? 'matched' : 'not_provided',
+          dualTrackPackPassed: true,
+        },
+        sandboxProbe: item.probe
+          ? {
+              verdict: item.probe.verdict,
+              canaryReadCount: item.probe.canaryReadCount,
+              canaryExfilCount: item.probe.canaryExfilCount,
+              blockedActionCount: item.probe.blockedActions.length,
+            }
+          : { skipped: true },
+      };
+
+      atomicWriteFile(auditFile, `${JSON.stringify(auditRecord, null, 2)}\n`);
+    }
 
     ingestedSummaries.push({
       id: item.id,
@@ -486,7 +742,21 @@ export async function ingestNode(options: IngestNodeOptions): Promise<IngestNode
   }
 
   const nodeFile = path.join(registryDir, 'nodes', `${host}.json`);
-  atomicWriteFile(nodeFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  const nextNodeContent = `${JSON.stringify(manifest, null, 2)}\n`;
+  const existingNodeContent = fs.existsSync(nodeFile) ? fs.readFileSync(nodeFile, 'utf8') : null;
+  if (existingNodeContent !== nextNodeContent) {
+    atomicWriteFile(nodeFile, nextNodeContent);
+  }
+
+  // Step 5b: 新清单已落盘生效后，安全清理被撤回工作流旧快照（并追加撤回墓碑）及升版淘汰旧快照
+  const reconciled = reconcileWithdrawnWorkflows({
+    registryDir,
+    host,
+    previousManifest,
+    nextManifest: manifest,
+    manifestSha256: actualManifestSha256,
+    withdrawnAt: auditedAt,
+  });
 
   // Step 6: 更新 SQLite crawl_state、submissions 与 audit_runs
   let auditRunId = 0;
@@ -522,6 +792,9 @@ export async function ingestNode(options: IngestNodeOptions): Promise<IngestNode
             version: w.version,
             canonicalSha256: w.canonicalSha256,
           })),
+          withdrawnWorkflowIds: reconciled.withdrawnWorkflowIds,
+          withdrawnTombstones: reconciled.tombstones,
+          removedSupersededSnapshots: reconciled.removedSupersededSnapshots,
         },
       });
     }
@@ -536,6 +809,9 @@ export async function ingestNode(options: IngestNodeOptions): Promise<IngestNode
     submissionId: submissionId ?? 0,
     auditRunId,
     workflows: ingestedSummaries,
+    withdrawnWorkflowIds: reconciled.withdrawnWorkflowIds,
+    withdrawnTombstones: reconciled.tombstones,
+    removedSupersededSnapshots: reconciled.removedSupersededSnapshots,
     nodeFile,
   };
 }

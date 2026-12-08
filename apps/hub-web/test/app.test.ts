@@ -19,6 +19,12 @@ import {
   MINIMAL_MANIFEST_TEMPLATE,
   MINIMAL_WORKFLOW_TEMPLATE,
 } from '../src/join-guide';
+import {
+  buildHubCanonicalUrl,
+  HUB_SITE_HOST,
+  HUB_SITE_ORIGIN,
+  NODE_ONE_ORIGIN,
+} from '../src/site-config';
 import { prerenderSite } from '../scripts/prerender';
 import {
   buildDetailPath,
@@ -282,12 +288,18 @@ describe('@bot-hub/hub-web SSR, security & interaction checks', () => {
       createElement(App, { catalog, route: { kind: 'directory' } }),
     );
 
-    // 语义地标
+    // 语义地标与平台主域名区分
+    expect(HUB_SITE_ORIGIN).toBe('https://hub.goodloop.si');
+    expect(NODE_ONE_ORIGIN).toBe('https://goodloop.si');
+    expect(HUB_SITE_ORIGIN).not.toBe(NODE_ONE_ORIGIN);
     expect(html).toContain('<h1>');
     expect(html).toContain('<main');
     expect(html).toContain('<search');
     expect(html).toContain('<details');
     expect(html).toContain('href="/join/"');
+    expect(html).toContain(HUB_SITE_HOST);
+    expect(html).toContain(HUB_SITE_ORIGIN);
+    expect(html).toContain(NODE_ONE_ORIGIN);
     expect(html).toContain('/llms.txt');
     expect(html).toContain('/catalog.json');
 
@@ -372,9 +384,13 @@ describe('@bot-hub/hub-web SSR, security & interaction checks', () => {
       appHtml: detailAppHtml,
       title: `${target.title} · Bot Hub`,
       description: target.summary,
+      canonicalPath: target.detailPath,
     });
 
     expect(fullDoc).toContain(`<title>${target.title} · Bot Hub</title>`);
+    expect(fullDoc).toContain(
+      `<link rel="canonical" href="${buildHubCanonicalUrl(target.detailPath)}" />`,
+    );
     expect(fullDoc).toContain(`<h1 data-pagefind-meta="title">${target.title}</h1>`);
     expect(fullDoc).toContain('<code>network: none</code>');
     expect(fullDoc).toContain('<main');
@@ -488,6 +504,10 @@ describe('@bot-hub/hub-web SSR, security & interaction checks', () => {
     expect(publicCatalog.items[0]!.pipeCompatibleWith).toEqual(['decision-redteam-audit']);
 
     const llmsTxt = buildLlmsTxt(catalog);
+    expect(llmsTxt).toContain(HUB_SITE_ORIGIN);
+    expect(llmsTxt).toContain(NODE_ONE_ORIGIN);
+    expect(llmsTxt).toContain(buildHubCanonicalUrl('/catalog.json'));
+    expect(llmsTxt).toContain(buildHubCanonicalUrl('/join/'));
     expect(llmsTxt).toContain('/catalog.json');
     expect(llmsTxt).toContain('/join/');
     expect(llmsTxt).toContain('/workflows/www.iwalk.pro/evidence-matrix-from-sources/');
@@ -505,11 +525,15 @@ describe('@bot-hub/hub-web SSR, security & interaction checks', () => {
       appHtml: joinAppHtml,
       title: '接入你的博客 · 10 分钟极简指南 · Bot Hub',
       description: '零技术栈门槛接入 Bot Hub 创作者指南',
+      canonicalPath: '/join/',
     });
 
     // 语义地标与导航
     expect(joinDoc).toContain('<h1 data-pagefind-meta="title">接入你的博客 · 10 分钟极简指南</h1>');
     expect(joinDoc).toContain('<main data-pagefind-body="true"');
+    expect(joinDoc).toContain('<link rel="canonical" href="https://hub.goodloop.si/join/" />');
+    expect(joinDoc).toContain(HUB_SITE_ORIGIN);
+    expect(joinDoc).toContain(NODE_ONE_ORIGIN);
     expect(joinDoc).toContain('href="/"');
     expect(joinDoc).toContain('aria-current="page"');
 
@@ -633,10 +657,12 @@ describe('@bot-hub/hub-web SSR, security & interaction checks', () => {
       expect(emittedIndex).toContain('多信源证据核查与决策表生成');
       expect(emittedIndex).toContain('多份公开资料只读交叉比对');
       expect(emittedIndex).toContain('href="/join/"');
+      expect(emittedIndex).toContain('<link rel="canonical" href="https://hub.goodloop.si/" />');
 
       const emittedJoin = fs.readFileSync(path.join(distDir, 'join/index.html'), 'utf8');
       expect(emittedJoin).toContain('接入你的博客 · 10 分钟极简指南');
       expect(emittedJoin).toContain('bot-node offline-verify');
+      expect(emittedJoin).toContain('<link rel="canonical" href="https://hub.goodloop.si/join/" />');
 
       for (const item of catalog.items) {
         const detailFile = path.join(distDir, 'workflows', item.host, item.id, 'index.html');

@@ -176,8 +176,12 @@ export async function runCli(argv: string[], deps?: CliDependencies): Promise<nu
   } else {
     for (const res of results) {
       if (res.ok) {
+        const withdrawnNote =
+          res.withdrawnWorkflowIds.length > 0
+            ? `, withdrawn=${res.withdrawnWorkflowIds.join(',')}`
+            : '';
         stdout(
-          `[PASS] ${res.origin} -> ${res.workflows.length} workflow(s) ingested (key=${res.publicKey.slice(0, 12)}..., manifest=${res.manifestSha256.slice(0, 23)}...)`,
+          `[PASS] ${res.origin} -> ${res.workflows.length} workflow(s) ingested${withdrawnNote} (key=${res.publicKey.slice(0, 12)}..., manifest=${res.manifestSha256.slice(0, 23)}...)`,
         );
       } else {
         stderr(`[FAIL] ${res.origin} (${res.code}): ${res.message}`);
