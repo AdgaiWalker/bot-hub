@@ -1,6 +1,6 @@
 {
   "specVersion": "0.1",
-  "auditedAt": "2026-12-07T14:41:22.438Z",
+  "auditedAt": "2026-12-08T05:07:43.043Z",
   "origin": "https://www.iwalk.pro",
   "host": "www.iwalk.pro",
   "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc",
@@ -12,7 +12,7 @@
   "staticChecks": {
     "manifestSignaturePassed": true,
     "keyAnchoringPassed": true,
-    "cloakingCheck": "not_provided",
+    "cloakingCheck": "matched",
     "dualTrackPackPassed": true
   },
   "sandboxProbe": {
